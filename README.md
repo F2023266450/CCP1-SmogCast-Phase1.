@@ -1,128 +1,161 @@
-# SmogCast: a 48-hour smog forecast for Lahore
+# SmogCast Phase 2: OpenMP, MPI and CUDA versions
 
-Phase 1 (A1.1 to A1.4) of CCP-1, CC425 Parallel and Distributed Computing, Fall 2026.
+Phase 2 (A2.1 to A2.3) of CCP-1, CC425 Parallel and Distributed Computing, Fall 2026.
 
-A serial C++17 program that forecasts PM2.5 on a 120 km x 120 km region around Lahore. It is the verified baseline for the OpenMP, MPI and CUDA versions planned for Phase 2.
+A 48-hour PM2.5 forecast on a 120 km x 120 km region around Lahore, in four versions that take the same input and write the same files: serial, OpenMP, MPI and CUDA.
 
 > Results are model output with synthetic emissions. They are not a real forecast.
 
-## Objectives
+## Status
 
-- Solve the advection-diffusion equation from the guidelines with a 5-point stencil.
-- Report hourly district statistics, exposure, threshold counts and the top 20 hotspots.
-- Check correctness with independent tests.
-- Measure the baseline and predict parallel performance.
+| Version | Compiled | Run and compared with serial |
+|---|---|---|
+| Serial (Phase 1 baseline) | yes | reference |
+| OpenMP | yes | yes, tiers S, M, L in full, XL for 1 hour |
+| MPI, blocks and ensemble | yes | yes, tiers S, M, L in full, XL for 1 hour (ensemble: S and M) |
+| CUDA | yes, nvcc 12.0 and 13.0 | yes, on a Tesla T4 GPU: tiers S, M, L in full, XL for 1 hour |
 
-## Phase 1 activities
-
-| Activity | File |
-|---|---|
-| A1.1 Problem formulation | `docs/A1.1_Problem_Formulation.docx` |
-| A1.2 Dependency analysis and decomposition | `docs/A1.2_Dependency_Analysis_and_Decomposition.docx` |
-| A1.3 Serial baseline and methodology | `docs/A1.3_Serial_Baseline_and_Methodology.docx`, `src/`, `tests/` |
-| A1.4 Characterization and model | `docs/A1.4_Baseline_Characterization_and_Model.docx` |
-| Full report | `docs/Final_Phase1_Report.docx` and `.pdf` |
-| Requirement checklist | `docs/COMPLIANCE_CHECKLIST.md` |
-
-## Requirements
-
-- A C++17 compiler: g++ 9 or newer, or clang++. Tested with g++ 13.3.0 and clang++ 18.1.3 on Linux.
-- No other libraries. CMake 3.10 or newer is optional.
-
-## Dataset
-
-"Pakistan Air Quality & Weather (10 Cities)" from Kaggle, included at `dataset/original/pakistan_air_quality_final_clean_v2.csv`. If you download it again, keep that name and folder. Details and limits are in `dataset/DATASET_INFO.md`.
-
-## Build and run on Linux, macOS or WSL
-
-Run these from the project folder.
+## One command
 
 ```
-bash scripts/build.sh          # makes build/smogcast and build/smogcast_tests
-bash scripts/run_tests.sh      # 63 checks
-bash scripts/run.sh            # tiers S and M, writes outputs/
-bash scripts/run.sh all        # also tier L, ensembles and the model (about 7 minutes)
+bash run_all.sh          # build, all tests, tool checks, matrix, outputs (about 20 minutes on 2 cores)
+bash run_all.sh quick    # tier S matrix only (about 6 minutes)
 ```
 
-Running the scripts replaces the files in `outputs/` with your own results.
+A version whose compiler or hardware is missing is reported as SKIPPED or NOT RUN, never as passed.
 
-With CMake instead:
+## What to install
 
-```
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build         # needs CMake 3.20 or newer
-```
-
-## Build and run in Windows PowerShell
-
-Install g++ (for example from MSYS2 or WinLibs) and add it to the PATH. This script was written for Windows but has not been tested on it.
+Ubuntu 24.04, or Windows with WSL Ubuntu:
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts\build_and_run.ps1
+sudo apt install g++ openmpi-bin libopenmpi-dev                  # serial, OpenMP, MPI
+sudo apt install clang libomp-dev libclang-rt-18-dev             # race checks (optional)
 ```
 
-## Single runs
+CUDA needs an NVIDIA GPU, its driver and the CUDA Toolkit 11 or newer. If your g++ is too new for your CUDA version, name an older one: `NVCCFLAGS="-ccbin g++-12" bash scripts/build.sh`.
+
+Used here: g++ 13.3.0, Open MPI 4.1.6, clang++ 18.1.3, nvcc 12.0.140 with g++ 12. See `outputs/platform.txt`.
+
+## Build
 
 ```
-./build/smogcast --tier S --reps 20
-./build/smogcast --tier M --reps 5
-./build/smogcast --tier S --members 16
-./build/smogcast --model --reps 3
-./build/smogcast --help
+bash scripts/build.sh
 ```
 
-On Windows use `.\build\smogcast.exe`.
+This makes the programs in `build/`. Other compilers: `CXX=... MPICXX=... MPIRUN=... NVCC=... bash scripts/build.sh`.
 
-**Online compiler:** paste `standalone/smogcast_single_file.cpp`, choose C++17 and press Run. Without the CSV it says so and uses generated weather, so its numbers differ from this repository.
+By hand, for one version:
 
-## Outputs
+```
+CORE=$(ls common/*.cpp | grep -v driver.cpp)
+F="-std=c++17 -O3 -ffp-contract=off -Wall -Wextra"
+g++ $F common/driver.cpp $CORE serial/simulation.cpp -o build/smogcast_serial
+g++ $F -fopenmp common/driver.cpp $CORE openmp/simulation_omp.cpp -o build/smogcast_omp
+mpicxx $F mpi/*.cpp $CORE serial/simulation.cpp -o build/smogcast_mpi
+nvcc -std=c++17 -O3 --fmad=false -Xcompiler -ffp-contract=off common/driver.cpp $CORE cuda/simulation_cuda.cu -o build/smogcast_cuda
+```
+
+## Run
+
+```
+./build/smogcast_serial --tier M
+./build/smogcast_omp --tier M --threads 4
+mpirun -np 4 ./build/smogcast_mpi --tier M                       # blocks, arrangement chosen by MPI
+mpirun -np 6 ./build/smogcast_mpi --tier M --dims 3x2            # 3 rows x 2 columns of processes
+mpirun -np 4 ./build/smogcast_mpi --mode ensemble --members 16   # whole members shared out
+./build/smogcast_cuda --tier M
+```
+
+Add `--oversubscribe` after `mpirun` if it refuses to start more processes than you have cores.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--tier S\|M\|L\|XL` | 1 km, 250 m, 100 m, 50 m | S |
+| `--hours N` | 1 to 48 | 48 |
+| `--members N` | ensemble members, 1 to 32 | 1 |
+| `--reps N` | repeat and report the fastest | 1 |
+| `--out DIR` | write result files into an existing folder | none |
+| `--field` | with `--out`, also write raw fields for the comparison tool | off |
+| `--seed N` | seed of the ensemble winds | 425 |
+| `--start "T"` | forecast start | 2026-01-14 18:00:00 |
+| `--synthetic` | generated weather, no CSV | off |
+
+## Reproducing each reported result
+
+| Result in the reports | Command | Output |
+|---|---|---|
+| Test matrix | `bash scripts/verify.sh` | `outputs/verification/test_matrix.csv` |
+| Component tests | `bash scripts/component_tests.sh` | `outputs/verification/component_tests.txt` |
+| Race, memory, deadlock, repeat runs | `bash scripts/check_tools.sh` | `outputs/verification/tool_checks.txt` |
+| Result files, quick timings, Phase 1 regression | `bash scripts/run_examples.sh` | `outputs/serial`, `openmp`, `mpi`, `phase1_regression.txt` |
+| GPU tests | `bash scripts/gpu_tests.sh` on a machine with a GPU | `outputs/gpu/gpu_report.txt` |
+| Compile check for GPU generations | commands inside the file | `outputs/verification/cuda_compile_check.txt` |
+
+Times depend on the machine. Everything else should repeat, except the last digits of hourly sums with several threads (see A2.2).
+
+## CUDA on a real GPU
+
+All GPU tests passed on a Tesla T4 in Google Colab. The log is `outputs/gpu/gpu_report.txt`. In `test_matrix.csv` the GPU cases say NOT RUN, because that file comes from a machine without a GPU. To repeat the GPU tests:
+
+Free option: Google Colab.
+
+1. Open colab.research.google.com, choose **File > Upload notebook** and pick `cuda/SmogCast_GPU_Colab.ipynb`.
+2. Choose **Runtime > Change runtime type > T4 GPU**.
+3. Run the cells in order and upload `SmogCast_Phase2.zip` when asked.
+4. Put the downloaded `gpu_report.txt` in `outputs/gpu/`.
+
+On your own machine with an NVIDIA GPU: `bash scripts/gpu_tests.sh`.
+
+## Output files
 
 | File | Contents |
 |---|---|
-| `outputs/tier_S/S_hourly_stats.csv` | Each hour: exposure, cells above 150 and 250, mean and maximum for 9 districts |
-| `S_hotspots.csv` | Top 20 cells each hour, with position in km |
-| `S_exceedance_1km.csv` | Share of members whose 1 km mean passed the threshold in any hour. With one member it is 0 or 1 |
-| `S_final_field.csv` | Every cell at hour 48 (tiers S and M only) |
-| `console.txt` | What the program printed |
-| `outputs/timing_results.csv` | Every timed repetition |
-| `outputs/test_results.txt` | Expected and observed value of each check |
-| `outputs/performance_model.txt` | Model calibration, errors and Amdahl table |
-| `outputs/callgrind.txt`, `build_checks.txt`, `sensitivity.txt` | Profiler, compiler and sensitivity checks |
+| `*_hourly_stats.csv` | Each hour: exposure, cells above 150 and 250, mean and maximum of 9 districts |
+| `*_hotspots.csv` | Top 20 cells each hour |
+| `*_exceedance_1km.csv` | Share of members whose 1 km mean passed the threshold in any hour |
+| `*_final_field.csv` | Every cell at hour 48 (tiers S and M; kept for serial only, the others are identical) |
+| `*_final_field.bin`, `*_peak_maps.bin` | With `--field`: raw doubles for `compare_runs` |
+| `*_near_threshold.csv` | With `--field`, serial: cells within the tolerance of a threshold |
 
-Tier M files start with `M_`. Concentrations are in ug/m3.
-
-## Measuring performance
-
-The program times the 48-hour loop with `std::chrono::steady_clock` and reports the fastest repetition. Reading input and writing files are timed separately. Close other programs first. If you use times from your own computer in a report, replace all of them and the hardware description.
-
-## Comparing results
-
-```
-./build/smogcast --compare outputs/tier_S/S_final_field.csv reference/S_final_field.csv
-```
-
-`reference/` holds this program's own output from an earlier verified build. The instructor supplied no reference output, so this only detects later changes.
+Compare any two runs made with `--field`: `./build/compare_runs REFERENCE_DIR TEST_DIR S`.
 
 ## Folders
 
-`src/` program, `tests/` checks, `scripts/` build and run, `dataset/` input, `outputs/` results, `screenshots/` terminal captures, `docs/` reports and diagrams, `standalone/` one-file version, `reference/` saved results.
+| Folder | Contents |
+|---|---|
+| `common/` | Input, grid, constants, output, options: used by every version |
+| `serial/`, `openmp/`, `mpi/`, `cuda/` | One version each |
+| `cuda/emulation/` | Test tool that runs the kernels on the CPU |
+| `tests/` | Component tests, comparison tool, and the Phase 1 tests |
+| `scripts/` | Build, test and run |
+| `dataset/` | Fixed input. Details in `dataset/DATASET_INFO.md` |
+| `reference/` | Phase 1 output, used as a regression check |
+| `docs/` | Reports, checklist, contribution log |
+
+## Input data
+
+Real observations: hourly wind and PM2.5 for Lahore from the Kaggle dataset "Pakistan Air Quality & Weather (10 Cities)". Generated in the code: emissions, crop burning, population, districts and ensemble winds. The seed is fixed, so every run uses the same input.
 
 ## Known limitations
 
-- Emissions, population, districts and ensemble winds are generated, because the dataset has one point for Lahore.
-- One wind value covers the whole region each hour.
-- The forecast has not been compared with observed PM2.5.
-- Timings come from a shared cloud machine and vary by up to a factor of two.
-- The parallel versions are designs only.
+- The CUDA version was tested on one GPU model only, a Tesla T4.
+- No instructor reference output exists. The reference is the Phase 1 serial program, which has its own 63 tests.
+- The test machine has 2 virtual CPUs. More threads or processes share them, which is fine for correctness but says nothing about speed.
+- MPI was tested on one machine with Open MPI only.
+- XL was run for 1 hour, not 48.
+
+## Git and contributions
+
+Each member should commit their own work under their own name. `docs/CONTRIBUTION_LOG.md` is the weekly log to fill in.
 
 ## AI assistance
 
-Claude (Anthropic) was asked to complete Phase 1 from the course guidelines and the dataset. It wrote the C++ program, tests, scripts and this README, ran the experiments, and drafted the reports in `docs/`. The team reports that the instructor allowed AI for both the code and the reports.
+Claude (Anthropic) was asked to complete Phase 2 from the course guidelines and the Phase 1 project. It wrote the OpenMP, MPI and CUDA code, the tests, scripts and this README, ran the checks logged in `outputs/` (the team ran the GPU tests in Colab), and drafted the reports in `docs/`. The team reports that the instructor allowed AI for the code and the reports.
 
 ## References
 
 - CC425 PDC: Complex Computing Problems (CCP), Fall 2026. Course guidelines.
-- Pakistan Air Quality & Weather (10 Cities). Dataset, Kaggle.
-- I. Foster, *Designing and Building Parallel Programs*, 1995.
-- G. M. Amdahl, "Validity of the single processor approach to achieving large scale computing capabilities", AFIPS, 1967.
+- OpenMP Architecture Review Board, *OpenMP Application Programming Interface*.
+- Message Passing Interface Forum, *MPI: A Message-Passing Interface Standard*.
+- NVIDIA, *CUDA C++ Programming Guide*.

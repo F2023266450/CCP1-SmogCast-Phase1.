@@ -1,0 +1,48 @@
+Sat Dec 26 07:26:23 PM UTC 2026
+name, driver_version, memory.total [MiB]
+Tesla T4, 580.82.07, 15360 MiB
+Cuda compilation tools, release 13.0, V13.0.88
+Build cuda_13.0.r13.0/compiler.36424714_0
+
+== Component tests on the GPU ==
+== CUDA on Tesla T4 ==
+[PASS] reduction, 120 cells, random
+[PASS] reduction, 120 cells, all equal
+[PASS] reduction, 120 cells, few values
+[PASS] reduction, 120 cells, all zero
+[PASS] reduction, 120 cells, thresholds
+[PASS] reduction, 480 cells, random
+[PASS] reduction, 480 cells, all equal
+[PASS] reduction, 480 cells, few values
+[PASS] reduction, 480 cells, all zero
+[PASS] reduction, 480 cells, thresholds
+[PASS] 2-hour run, SW wind - largest field difference 0.000000
+[PASS] 2-hour run, SE wind - largest field difference 0.000000
+[PASS] 2-hour run, NE wind - largest field difference 0.000000
+[PASS] 2-hour run, NW wind - largest field difference 0.000000
+[PASS] 2-hour run, calm - largest field difference 0.000000
+15 of 15 checks passed
+
+== GPU against the serial baseline ==
+tier S, 48 h, 16 member(s): field_max_diff=0 field_cells_not_identical=0 stats_max_diff=1.19e-12 maxima_not_identical=0 count_flips=0 hotspots_not_identical=0 peak_max_diff=0 exceedance_map=equal MATCH
+    serial total 0.9663 s, GPU total 0.3606 s
+tier S, 1 h, 1 member(s): field_max_diff=0 field_cells_not_identical=0 stats_max_diff=2.7e-13 maxima_not_identical=0 count_flips=0 hotspots_not_identical=0 peak_max_diff=0 exceedance_map=equal MATCH
+    serial total 0.0013 s, GPU total 0.0007 s
+tier M, 48 h, 1 member(s): field_max_diff=0 field_cells_not_identical=0 stats_max_diff=3.69e-12 maxima_not_identical=0 count_flips=0 hotspots_not_identical=0 peak_max_diff=0 exceedance_map=equal MATCH
+    serial total 4.9379 s, GPU total 0.3922 s
+tier M, 6 h, 5 member(s): field_max_diff=0 field_cells_not_identical=0 stats_max_diff=4.49e-12 maxima_not_identical=0 count_flips=0 hotspots_not_identical=0 peak_max_diff=0 exceedance_map=equal MATCH
+    serial total 2.4132 s, GPU total 0.3156 s
+tier L, 48 h, 1 member(s): field_max_diff=0 field_cells_not_identical=0 stats_max_diff=6.69e-12 maxima_not_identical=0 count_flips=0 hotspots_not_identical=0 peak_max_diff=0 exceedance_map=equal MATCH
+    serial total 77.8362 s, GPU total 5.1991 s
+tier XL, 1 h, 1 member(s): field_max_diff=0 field_cells_not_identical=0 stats_max_diff=1.19e-11 maxima_not_identical=0 count_flips=0 hotspots_not_identical=0 peak_max_diff=0 exceedance_map=equal MATCH
+    serial total 16.6028 s, GPU total 1.0498 s
+
+== 10 repeat runs on tier S ==
+     10 5d7794315943a9535a4d23d5edd4aa64  -
+
+== compute-sanitizer ==
+========= COMPUTE-SANITIZER
+========= ERROR SUMMARY: 0 errors
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+
+ALL GPU TESTS PASSED
